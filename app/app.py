@@ -188,6 +188,16 @@ class ToolBox:
     def filter_by_type(self, event=None):
         self.load_and_display_tools()
 
+    # ==================== 扫描新工具（tool_panel 按钮） ====================
+
+    def scan_for_new_tools(self):
+        """手动触发一次目录扫描并刷新工具列表"""
+        self.load_and_display_tools()
+        try:
+            self.status_label.config(text="扫描完成")
+        except Exception:
+            pass
+
     # ==================== 压缩包处理 ====================
 
     def extract_selected_archive(self):
