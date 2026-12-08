@@ -206,34 +206,47 @@ class TestToolScanner(unittest.TestCase):
 # tool_manager
 # ---------------------------------------------------------------------------
 class TestToolManager(unittest.TestCase):
-    def _make_app(self, tmp_dir="/tmp/storage"):
+    def _make_app(self):
+        # 用 tempfile 构造跨平台路径
+        self._tmp = tempfile.TemporaryDirectory()
+        storage = str(Path(self._tmp.name) / "storage")
         config = {"ToolInfo": {}, "ToolAddedRecord": {}}
         app = mock.MagicMock()
         app.root = mock.MagicMock()
         app.config = config
-        app.storage_path = tmp_dir
+        app.storage_path = storage
         app.config_manager = mock.MagicMock()
         app.refresh_tools = mock.MagicMock()
         app.tools_added_record = {}
         return app
 
+    def tearDown(self):
+        if hasattr(self, "_tmp"):
+            self._tmp.cleanup()
+
     def test_rename_tool_writes_toolinfo(self):
         from app.utils import tool_manager
+        import os
         app = self._make_app()
-        path = "/tmp/storage/cat1/tool.exe"
+        # 用 os.path 构造跨平台绝对路径
+        path = os.path.join(app.storage_path, "cat1", "tool.exe")
         with mock.patch.object(tool_manager, "_simple_input", return_value="新名称"):
             tool_manager.rename_tool(app, path, "tool")
-        self.assertEqual(app.config["ToolInfo"].get(path + "_name"), "新名称")
+        # ToolInfo key 是 normpath 后的绝对路径
+        expected_key = os.path.normpath(path) + "_name"
+        self.assertEqual(app.config["ToolInfo"].get(expected_key), "新名称", f"ToolInfo keys: {list(app.config['ToolInfo'].keys())}")
         app.config_manager.save_config.assert_called()
         app.refresh_tools.assert_called()
 
     def test_edit_note_writes_toolinfo(self):
         from app.utils import tool_manager
+        import os
         app = self._make_app()
-        path = "/tmp/storage/cat1/tool.exe"
+        path = os.path.join(app.storage_path, "cat1", "tool.exe")
         with mock.patch.object(tool_manager, "_simple_input", return_value="测试备注"):
             tool_manager.edit_note(app, path)
-        self.assertEqual(app.config["ToolInfo"].get(path + "_note"), "测试备注")
+        expected_key = os.path.normpath(path) + "_note"
+        self.assertEqual(app.config["ToolInfo"].get(expected_key), "测试备注", f"ToolInfo keys: {list(app.config['ToolInfo'].keys())}")
 
     def test_change_tool_icon_copies_file(self):
         from app.utils import tool_manager
@@ -244,7 +257,13 @@ class TestToolManager(unittest.TestCase):
             ico_file = tool_dir / "myicon.ico"
             ico_file.write_bytes(b"fake ico")
 
-            app = self._make_app(tmp)
+            app = mock.MagicMock()
+            app.root = mock.MagicMock()
+            app.config = {"ToolInfo": {}}
+            app.storage_path = str(tool_dir)
+            app.config_manager = mock.MagicMock()
+            app.refresh_tools = mock.MagicMock()
+
             with mock.patch.object(tool_manager, "filedialog") as mock_fd:
                 mock_fd.askopenfilename.return_value = str(ico_file)
                 tool_manager.change_tool_icon(app, str(tool_exe), "tool")
@@ -285,12 +304,24 @@ class TestDisplayManager(unittest.TestCase):
 # ---------------------------------------------------------------------------
 class TestCategoryService(unittest.TestCase):
     def test_resolve_under_storage_ok(self):
+        import os, tempfile
         from app.services.category_service import _resolve_under_storage
-        self.assertEqual(_resolve_under_storage("/tmp/storage", "/tmp/storage/cat1"), "/tmp/storage/cat1")
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = str(Path(tmp) / "storage")
+            os.makedirs(storage)
+            inner = os.path.join(storage, "cat1")
+            self.assertEqual(_resolve_under_storage(storage, inner), os.path.abspath(inner))
 
     def test_resolve_under_storage_reject_outside(self):
+        import os, tempfile
         from app.services.category_service import _resolve_under_storage
-        self.assertEqual(_resolve_under_storage("/tmp/storage", "/etc/passwd"), "/tmp/storage")
+        with tempfile.TemporaryDirectory() as tmp:
+            storage = str(Path(tmp) / "storage")
+            os.makedirs(storage)
+            outside = str(Path(tmp) / "outside.txt")
+            # 越界路径应回退到 storage 本身
+            result = _resolve_under_storage(storage, outside)
+            self.assertEqual(result, os.path.abspath(storage))
 
 
 # ---------------------------------------------------------------------------
