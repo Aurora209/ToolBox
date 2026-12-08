@@ -1,1 +1,10 @@
-{}
+{
+  "cat1/tool": {
+    "name": "tool",
+    "category": "cat1",
+    "path": "/tmp/x/tool.exe",
+    "first_added": "2026-12-08 12:28:13",
+    "last_used": "2026-12-08 12:28:13",
+    "usage_count": 3
+  }
+}
