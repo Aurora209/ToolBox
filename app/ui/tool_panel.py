@@ -23,8 +23,12 @@ def create_tool_panel(app, parent):
     Label(search_frame, text="搜索:", bg='#ecf0f1', font=("Microsoft YaHei", 10)).pack(side='left')
     
     app.search_var = StringVar()
-    # 搜索内容改变时自动触发
-    app.search_var.trace("w", lambda *args: app.load_and_display_tools())
+    # 搜索内容改变时自动触发（兼容 Python 3.12+ 新 API）
+    try:
+        app.search_var.trace_add("write", lambda *args: app.load_and_display_tools())
+    except AttributeError:
+        # 旧版 tkinter 回退
+        app.search_var.trace("w", lambda *args: app.load_and_display_tools())
     search_entry = Entry(search_frame, textvariable=app.search_var,
                          width=30, font=("Microsoft YaHei", 10))
     search_entry.pack(side='left', padx=5)
