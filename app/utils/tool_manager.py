@@ -1,4 +1,5 @@
 import os
+import shutil
 import subprocess
 from tkinter import messagebox, filedialog, Toplevel, Frame, Label, Entry, Button, StringVar
 from pathlib import Path
@@ -178,3 +179,127 @@ def delete_tool(app, path, name):
         messagebox.showinfo("成功", "工具已删除，记录已同步清理。")
     else:
         messagebox.showinfo("提示", "文件删除可能失败，但记录已同步清理。")
+
+
+# ==================== 修改标题 / 备注 / 图标（context_menu 右键菜单） ====================
+
+def _simple_input(app, title, default="", width=350):
+    """弹出单行输入框，返回用户输入（取消返回 None）"""
+    win = Toplevel(app.root)
+    win.title(title)
+    win.geometry(f"{width}x120")
+    win.transient(app.root)
+    win.grab_set()
+
+    Label(win, text=title, font=("Microsoft YaHei", 10)).pack(pady=(10, 5))
+    var = StringVar(value=default)
+    entry = Entry(win, textvariable=var, width=30, font=("Microsoft YaHei", 10))
+    entry.pack(pady=5)
+    entry.focus()
+    entry.select_range(0, 'end')
+
+    result = [None]
+    def _ok():
+        result[0] = var.get().strip()
+        win.destroy()
+    Button(win, text="确定", width=8, command=_ok).pack(pady=10)
+    win.bind("<Return>", lambda e: _ok())
+    win.wait_window()
+    return result[0]
+
+
+def rename_tool(app, path, current_name=""):
+    """右键 → 修改标题：将自定义名称写入 ToolInfo section"""
+    new_name = _simple_input(app, f"修改工具名称（当前：{current_name or '默认'}）", default=current_name)
+    if new_name is None:
+        return
+    abs_path = os.path.normpath(str(path))
+    try:
+        if "ToolInfo" not in app.config:
+            app.config["ToolInfo"] = {}
+        if new_name:
+            app.config["ToolInfo"][abs_path + "_name"] = new_name
+        else:
+            # 清空则删除自定义名称，回退到文件名
+            app.config["ToolInfo"].pop(abs_path + "_name", None)
+        app.config_manager.save_config()
+        app.refresh_tools()
+        messagebox.showinfo("成功", f"工具名称已更新为：{new_name or '(恢复默认)'}")
+    except Exception as e:
+        messagebox.showerror("修改失败", str(e))
+
+
+def edit_note(app, path):
+    """右键 → 编辑备注：将备注写入 ToolInfo section"""
+    # 读取当前备注
+    abs_path = os.path.normpath(str(path))
+    current_note = ""
+    try:
+        if hasattr(app, "config") and "ToolInfo" in app.config:
+            current_note = app.config["ToolInfo"].get(abs_path + "_note", "")
+    except Exception:
+        pass
+
+    new_note = _simple_input(app, "编辑工具备注", default=current_note, width=400)
+    if new_note is None:
+        return
+    try:
+        if "ToolInfo" not in app.config:
+            app.config["ToolInfo"] = {}
+        if new_note:
+            app.config["ToolInfo"][abs_path + "_note"] = new_note
+        else:
+            app.config["ToolInfo"].pop(abs_path + "_note", None)
+        # 同步更新 ToolAddedRecord 里的 note 字段
+        try:
+            rel_key = _get_rel_key(app, abs_path)
+            norm_key = _norm_key(rel_key)
+            tar = getattr(app, "tools_added_record", None)
+            if isinstance(tar, dict) and norm_key in tar:
+                tar[norm_key]["note"] = new_note
+                # 写回 ini
+                if "ToolAddedRecord" in app.config:
+                    rec = tar[norm_key]
+                    val = f"{rec.get('name','')}|{rec.get('category','')}|{rec.get('add_time','')}|{rec.get('type','')}|{new_note}|{rec.get('version','')}"
+                    app.config["ToolAddedRecord"][norm_key] = val
+        except Exception:
+            pass
+        app.config_manager.save_config()
+        app.refresh_tools()
+        messagebox.showinfo("成功", "备注已更新")
+    except Exception as e:
+        messagebox.showerror("修改失败", str(e))
+
+
+def change_tool_icon(app, path, tool_name=""):
+    """右键 → 修改图标：选择 .ico/.png 文件，放到工具同目录同名"""
+    abs_path = os.path.normpath(str(path))
+    tool_dir = Path(abs_path).parent
+    tool_stem = Path(abs_path).stem
+
+    # 选择图标文件
+    icon_path = filedialog.askopenfilename(
+        parent=app.root,
+        title="选择图标文件",
+        filetypes=[("图标文件", "*.ico *.png"), ("所有文件", "*.*")],
+    )
+    if not icon_path:
+        return
+
+    ext = Path(icon_path).suffix.lower()
+    if ext not in ('.ico', '.png'):
+        messagebox.showwarning("不支持", "请选择 .ico 或 .png 文件")
+        return
+
+    target = tool_dir / f"{tool_stem}{ext}"
+    try:
+        shutil.copy2(icon_path, target)
+        # 删除其他格式的自定义图标，避免混淆
+        other = tool_dir / f"{tool_stem}.ico" if ext == '.png' else tool_dir / f"{tool_stem}.png"
+        if other.exists():
+            other.unlink()
+        app.refresh_tools()
+        messagebox.showinfo("成功", f"自定义图标已保存：{target.name}")
+    except Exception as e:
+        messagebox.showerror("保存图标失败", str(e))
+
