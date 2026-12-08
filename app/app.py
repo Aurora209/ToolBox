@@ -32,8 +32,7 @@ from .ui.main_window import setup_window, create_ui
 from .ui.category_panel import refresh_category_tree
 from .ui.display_mode_manager import add_display_mode_switch
 from .ui.display_manager import display_list_mode, display_grid_mode
-from .utils.icon_utils import get_file_icon
-from .utils.file_utils import open_folder_location
+from .utils.icon_utils import get_tool_icon
 from .utils.tool_manager import run_tool, delete_tool, copy_path, open_folder
 from .utils.type_utils import get_file_type_category
 from .utils.file_utils import get_file_version_info
@@ -193,6 +192,48 @@ class ToolBox:
 
     def extract_selected_archive(self):
         messagebox.showinfo("提示", "请在“压缩包管理”中双击压缩包进行解压")
+
+    # ==================== 当前扫描信息（供 tool_panel 拖放逻辑使用） ====================
+
+    def get_current_scan_info(self):
+        """返回 (dir_path, display_name, is_all) — 委托给 category_service"""
+        return get_current_scan_info(self)
+
+    # ==================== 压缩包扫描（供 archive_manager 使用） ====================
+
+    def scan_directory_for_archives(self, directory, category_name):
+        """扫描目录中的压缩包 — 委托给 tool_scanner"""
+        return scan_directory_for_archives(self, directory, category_name)
+
+    # ==================== 文件版本信息（供 tool_scanner.record_tool_added 使用） ====================
+
+    # 注：__init__ 里已绑定 self.get_file_version_info = get_file_version_info
+    # 这里提供类方法兜底，防止未走 __init__ 的调用路径（如 pickle/mock）
+
+    # ==================== 文件版本信息（供 tool_scanner.record_tool_added 使用） ====================
+    # __init__ 里已绑定 self.get_file_version_info = get_file_version_info（模块函数）
+    # 这里提供类方法兜底，防止未走 __init__ 的调用路径
+
+    def get_file_version_info(self, file_path):
+        return get_file_version_info(file_path)
+
+    # ==================== 选择分类（供 dialogs.py 关闭分类设置后使用） ====================
+
+    def select_category(self, cat_idx):
+        """选中指定主分类并刷新工具列表"""
+        import os as _os
+        from pathlib import Path as _Path
+        try:
+            cat_name = self.config['Categories'].get(str(cat_idx), '')
+            if not cat_name:
+                return
+            cat_path = _os.path.join(self.storage_path, cat_name)
+            self.selected_category_path = cat_path
+            self.selected_category_depth = 1
+            self.showing_all_tools = False
+            self.load_and_display_tools()
+        except Exception as e:
+            print(f'select_category 失败: {e}')
 
     # ==================== 分类树刷新（供 category_panel.create_category_panel 调用） ====================
 
