@@ -157,16 +157,10 @@ class ToolBox:
         label.pack(fill="both", expand=True, padx=20, pady=20)
 
     # ==================== 事件绑定 ====================
+    # 注：category_panel.create_category_panel 已在内部绑定 <<TreeviewSelect>> / <Double-1>
+    # 这里只补充 search_entry 的回车事件，不再重复绑定 treeview（避免双重触发）
 
     def bind_events(self):
-        try:
-            from .ui.category_manager import on_tree_select
-            tree = getattr(self, "category_tree", None) or getattr(self, "tree", None)
-            if tree is not None:
-                tree.bind("<<TreeviewSelect>>", lambda e: on_tree_select(self, e))
-        except Exception as e:
-            print(f"绑定分类树事件失败: {e}")
-
         try:
             if hasattr(self, "search_entry") and self.search_entry is not None:
                 self.search_entry.bind("<Return>", lambda e: self.search_tools())
@@ -199,6 +193,39 @@ class ToolBox:
 
     def extract_selected_archive(self):
         messagebox.showinfo("提示", "请在“压缩包管理”中双击压缩包进行解压")
+
+    # ==================== 分类树刷新（供 category_panel.create_category_panel 调用） ====================
+
+    def refresh_category_tree(self):
+        """刷新左侧分类树（委托给 category_panel.refresh_category_tree）"""
+        from .ui.category_panel import refresh_category_tree as _refresh
+        _refresh(self)
+
+    # ==================== 分类树事件（供 category_panel 绑定） ====================
+
+    def on_tree_select(self, event=None):
+        """Treeview 单击：委托给 category_manager.on_tree_select"""
+        from .ui.category_manager import on_tree_select as _on_tree_select
+        _on_tree_select(self, event)
+
+    def on_tree_double_click(self, event=None):
+        """Treeview 双击：进入该分类"""
+        from .ui.category_manager import on_tree_select as _on_tree_select
+        _on_tree_select(self, event)
+
+    # ==================== 子分类查询（供 refresh_category_tree 调用） ====================
+
+    def get_subcategories_for_category(self, cat_id):
+        """返回某个主分类下的子分类名称列表"""
+        from .services.category_service import get_subcategories_for_category as _get_subs
+        return _get_subs(self, cat_id)
+
+    # ==================== 图标（grid 模式） ====================
+
+    def get_tool_icon(self, tool_path, tool_name, size=48):
+        """获取工具图标（委托给 icon_utils.get_tool_icon）"""
+        from .utils.icon_utils import get_tool_icon as _get_tool_icon
+        return _get_tool_icon(self, tool_path, tool_name, size=size)
 
     # ==================== 分类设置（支持软件内创建/删除二级分类） ====================
 

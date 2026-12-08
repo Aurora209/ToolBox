@@ -212,7 +212,8 @@ def display_grid_mode(app, tools, category_name, count, cols=4):
                 app.config_manager.save_config()
             except Exception:
                 pass
-            app.display_grid_mode(tools, category_name, count)
+            # 重新渲染当前视图（grid/list 按 display_mode 自动选择）
+            app.refresh_tools()
         except Exception:
             pass
 
